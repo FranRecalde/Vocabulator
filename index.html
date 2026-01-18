@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vocabulator - Vocabulary Grid Generator</title>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- PptxGenJS -->
+    <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f4f4f5; }
+        ::-webkit-scrollbar-thumb { background: #d4d4d8; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #a1a1aa; }
+    </style>
+</head>
+<body class="bg-zinc-50 min-h-screen text-zinc-900">
+
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+
+        // --- Icons (Inline SVGs) ---
+        const Copy = ({ size = 16, className = "" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
+            </svg>
+        );
+
+        const GridIcon = ({ size = 16, className = "" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>
+            </svg>
+        );
+
+        const ListIcon = ({ size = 16, className = "" }) => (
+             <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/>
+            </svg>
+        );
+
+        const Download = ({ size = 16, className = "" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>
+            </svg>
+        );
+
+        const AlertTriangle = ({ size = 16, className = "" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>
+            </svg>
+        );
+
+        const Type = ({ size = 16, className = "" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                <polyline points="4 7 4 4 20 4 20 7"/><line x1="9" x2="15" y1="20" y2="20"/><line x1="12" x2="12" y1="4" y2="20"/>
+            </svg>
+        );
+
+        // --- Transformation Logic ---
+
+        const transformText = (text, mode) => {
+            if (!text) return "";
+            
+            switch (mode) {
+                case 'VOWELS':
+                    return text.replace(/[aeiouáéíóúAEIOUÁÉÍÓÚ]/g, '_');
+                case 'INITIALS':
+                    return text.split(' ').map(word => {
+                        if (word.length === 0) return "";
+                        return word.charAt(0) + '_'.repeat(word.length - 1);
+                    }).join(' ');
+                case 'FULL':
+                default:
+                    return text;
+            }
+        };
+
+        const App = () => {
+            // --- State ---
+            const [inputText, setInputText] = useState(`Hello World == Hola Mundo\nMy name is Francisco == Me llamo Francisco\nI live in Bradford == Vivo en Bradford\nTeaching is great == Enseñar es genial\nVocabulary Grid == Cuadrícula de vocabulario\nSimple and clean == Simple y limpio\nLearning Logic == Lógica de aprendizaje\nDouble Density == Doble densidad\nMore items here == Más artículos aquí\nEven more text == Aún más texto\nTesting limits == Límites de prueba\nAuto layout == Diseño automático\nExtra item one == Artículo extra uno`);
+            
+            const [gridSize, setGridSize] = useState(8); // 6, 8, 12, 'AUTO'
+            const [viewMode, setViewMode] = useState('GRID'); // 'GRID', 'LIST'
+            const [enMode, setEnMode] = useState('FULL'); 
+            const [esMode, setEsMode] = useState('FULL');
+            const [copyFeedback, setCopyFeedback] = useState(false);
+
+            // --- Data Processing ---
+
+            const rawData = useMemo(() => {
+                return inputText.split('\n')
+                    .filter(line => line.trim() !== '')
+                    .map((line, index) => {
+                        const parts = line.split('==');
+                        return {
+                            id: index + 1,
+                            rawEn: parts[0] ? parts[0].trim() : '',
+                            rawEs: parts[1] ? parts[1].trim() : ''
+                        };
+                    });
+            }, [inputText]);
+
+            const validItemCount = rawData.length;
+
+            // Prepare data for UI Display
+            const displayRows = useMemo(() => {
+                let data = [...rawData];
+
+                if (gridSize !== 'AUTO') {
+                    const size = parseInt(gridSize);
+                    // If fixed size, we slice or pad
+                    data = data.slice(0, size);
+                    while (data.length < size) {
+                        data.push({ id: data.length + 1, rawEn: '', rawEs: '' });
+                    }
+                }
+                // If AUTO, return all rows (UI handles scrolling)
+                return data;
+            }, [rawData, gridSize]);
+
+            // --- Handlers ---
+
+            const handleCopyList = () => {
+                const textToCopy = displayRows.map(row => {
+                    const en = transformText(row.rawEn, enMode);
+                    const es = transformText(row.rawEs, esMode);
+                    if (!en && !es) return "";
+                    return `${en} == ${es}`;
+                }).filter(l => l).join('\n');
+
+                navigator.clipboard.writeText(textToCopy).then(() => {
+                    setCopyFeedback(true);
+                    setTimeout(() => setCopyFeedback(false), 2000);
+                });
+            };
+
+            const handleExportPPT = () => {
+                const pptx = new PptxGenJS();
+                const slide = pptx.addSlide();
+
+                // Slide Title
+                slide.addText("Vocabulary Grid", { 
+                    x: 0.5, y: 0.4, w: '90%', h: 0.5, 
+                    fontSize: 24, fontFace: "Arial", color: "18181b", bold: true 
+                });
+
+                let pptRows = [];
+                let colWidths = [];
+                
+                // Styles
+                const headerStyle = { fill: "18181b", color: "FFFFFF", bold: true, align: "center", fontFace: "Arial" };
+                const numHeaderStyle = { fill: "18181b", color: "FFFFFF", bold: true, align: "center", fontFace: "Arial" }; // Same as header
+                const rowStyle = { color: "333333", fontSize: 12, fontFace: "Arial", valign: "middle" };
+                const numStyle = { color: "666666", fontSize: 12, fontFace: "Arial", valign: "middle", align: "center", fill: "F4F4F5" };
+
+                // Logic Decision: Standard (3 col) vs Double Density (6 col)
+                // We use 6 cols if Auto is on AND items > 12.
+                const isDoubleDensity = gridSize === 'AUTO' && validItemCount > 12;
+
+                if (isDoubleDensity) {
+                    // --- 6 Column Layout ---
+                    // No | En | Es | No | En | Es
+                    // Limit to 40 items total
+                    const limit = 40; 
+                    const dataToUse = rawData.slice(0, limit);
+                    
+                    // Split into columns
+                    const halfPoint = Math.ceil(dataToUse.length / 2);
+                    const leftColItems = dataToUse.slice(0, halfPoint);
+                    const rightColItems = dataToUse.slice(halfPoint);
+
+                    // Header Row
+                    pptRows.push([
+                        { text: "No.", options: numHeaderStyle },
+                        { text: "English", options: headerStyle },
+                        { text: "Spanish", options: headerStyle },
+                        { text: "No.", options: numHeaderStyle },
+                        { text: "English", options: headerStyle },
+                        { text: "Spanish", options: headerStyle }
+                    ]);
+
+                    const maxRows = Math.max(leftColItems.length, rightColItems.length);
+
+                    for (let i = 0; i < maxRows; i++) {
+                        // Alternating row colors for the text cells
+                        const bg = i % 2 === 0 ? "FFFFFF" : "FAFAFA"; // Subtle stripe
+                        
+                        const itemLeft = leftColItems[i];
+                        const itemRight = rightColItems[i];
+
+                        const rowData = [];
+
+                        // Left Side
+                        if (itemLeft) {
+                            rowData.push({ text: itemLeft.id.toString(), options: numStyle });
+                            rowData.push({ text: transformText(itemLeft.rawEn, enMode), options: { ...rowStyle, fill: bg } });
+                            rowData.push({ text: transformText(itemLeft.rawEs, esMode), options: { ...rowStyle, fill: bg } });
+                        } else {
+                            rowData.push({ text: "", options: numStyle });
+                            rowData.push({ text: "", options: { ...rowStyle, fill: bg } });
+                            rowData.push({ text: "", options: { ...rowStyle, fill: bg } });
+                        }
+
+                        // Right Side
+                        if (itemRight) {
+                            rowData.push({ text: itemRight.id.toString(), options: numStyle });
+                            rowData.push({ text: transformText(itemRight.rawEn, enMode), options: { ...rowStyle, fill: bg } });
+                            rowData.push({ text: transformText(itemRight.rawEs, esMode), options: { ...rowStyle, fill: bg } });
+                        } else {
+                            rowData.push({ text: "", options: numStyle });
+                            rowData.push({ text: "", options: { ...rowStyle, fill: bg } });
+                            rowData.push({ text: "", options: { ...rowStyle, fill: bg } });
+                        }
+
+                        pptRows.push(rowData);
+                    }
+                    // Widths: No(0.6), En(2.0), Es(2.0) - repeated
+                    colWidths = [0.6, 2.05, 2.05, 0.6, 2.05, 2.05];
+
+                } else {
+                    // --- 3 Column Layout ---
+                    // No | En | Es
+                    // Use displayRows (handles fixed sizes or Auto<=12)
+                    const dataToUse = gridSize === 'AUTO' ? rawData : displayRows;
+
+                    pptRows.push([
+                        { text: "No.", options: numHeaderStyle },
+                        { text: "English", options: headerStyle },
+                        { text: "Spanish", options: headerStyle }
+                    ]);
+
+                    dataToUse.forEach((row, index) => {
+                        const bg = index % 2 === 0 ? "FFFFFF" : "FAFAFA";
+                        pptRows.push([
+                            { text: row.id.toString(), options: { ...numStyle, fontSize: 14 } },
+                            { text: transformText(row.rawEn, enMode), options: { ...rowStyle, fill: bg, fontSize: 14 } },
+                            { text: transformText(row.rawEs, esMode), options: { ...rowStyle, fill: bg, fontSize: 14 } }
+                        ]);
+                    });
+                    // Widths: No(1.0), En(4.0), Es(4.0)
+                    colWidths = [1.0, 4.2, 4.2];
+                }
+
+                slide.addTable(pptRows, {
+                    x: 0.3, y: 1.0, w: 9.4,
+                    colW: colWidths,
+                    // Dynamic Row Height: tighter if we have many rows
+                    rowH: isDoubleDensity && rawData.length > 20 ? 0.35 : 0.5,
+                    border: { pt: 1, color: "E4E4E7" },
+                    align: "left",
+                    valign: "middle"
+                });
+
+                pptx.writeFile({ fileName: "Vocabulator_Export.pptx" });
+            };
+
+            // --- UI Sub-Components ---
+
+            const ControlGroup = ({ title, children }) => (
+                <div className="bg-white p-5 rounded-lg shadow-sm border border-zinc-200">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-zinc-500 mb-3">{title}</label>
+                    {children}
+                </div>
+            );
+
+            const ModeSelect = ({ label, value, onChange }) => (
+                <div className="flex flex-col">
+                    <span className="text-xs font-semibold text-zinc-600 mb-1">{label}</span>
+                    <div className="relative">
+                        <select 
+                            value={value} 
+                            onChange={(e) => onChange(e.target.value)}
+                            className="w-full appearance-none bg-zinc-50 border border-zinc-300 hover:border-zinc-400 px-3 py-2 pr-8 rounded focus:outline-none focus:ring-2 focus:ring-zinc-500 focus:border-transparent text-sm transition-all"
+                        >
+                            <option value="FULL">Full Text</option>
+                            <option value="VOWELS">Missing Vowels</option>
+                            <option value="INITIALS">Initials Only</option>
+                        </select>
+                        <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-zinc-400">
+                           <Type size={14} />
+                        </div>
+                    </div>
+                </div>
+            );
+
+            const SizeButton = ({ val, current, onClick }) => (
+                <button
+                    onClick={() => onClick(val)}
+                    className={`py-2 px-1 text-sm rounded font-bold border transition-all ${
+                        current === val 
+                        ? 'bg-zinc-200 border-zinc-300 text-zinc-900 shadow-inner' 
+                        : 'bg-white text-zinc-500 border-zinc-200 hover:bg-zinc-50'
+                    }`}
+                >
+                    {val}
+                </button>
+            );
+
+            return (
+                <div className="flex flex-col min-h-screen font-sans">
+                    {/* Header */}
+                    <header className="bg-zinc-900 text-white py-4 px-6 shadow-md border-b border-zinc-800">
+                        <div className="max-w-6xl mx-auto flex justify-between items-center">
+                            <h1 className="text-xl font-bold tracking-tight flex items-center gap-3">
+                                <div className="bg-white text-zinc-900 w-8 h-8 rounded flex items-center justify-center font-black">V</div>
+                                VOCABULATOR
+                            </h1>
+                            <div className="text-zinc-400 text-xs uppercase tracking-widest font-semibold">Dixons Unity Academy</div>
+                        </div>
+                    </header>
+
+                    {/* Main Content */}
+                    <main className="flex-grow p-6">
+                        <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6">
+                            
+                            {/* LEFT COLUMN: Controls */}
+                            <div className="lg:col-span-4 space-y-6">
+                                
+                                {/* Input */}
+                                <div className="bg-white p-5 rounded-lg shadow-sm border border-zinc-200 flex flex-col h-[320px]">
+                                    <div className="flex justify-between items-center mb-2">
+                                        <label className="text-xs font-bold uppercase tracking-wider text-zinc-500">Input Data</label>
+                                        <span className="text-xs bg-zinc-100 text-zinc-600 px-2 py-0.5 rounded-full font-medium">
+                                            {validItemCount} items detected
+                                        </span>
+                                    </div>
+                                    <textarea 
+                                        className="flex-grow w-full p-3 border border-zinc-300 rounded resize-none focus:ring-2 focus:ring-zinc-900 focus:border-transparent text-sm font-mono leading-relaxed bg-zinc-50 placeholder-zinc-400"
+                                        value={inputText}
+                                        onChange={(e) => setInputText(e.target.value)}
+                                        placeholder="English == Spanish"
+                                    />
+                                    <p className="text-[10px] text-zinc-400 mt-2 text-right">Format: Phrase == Phrase</p>
+                                </div>
+
+                                {/* Controls */}
+                                <ControlGroup title="Grid Configuration">
+                                    <div className="grid grid-cols-4 gap-2 mb-4">
+                                        {[6, 8, 12, 'AUTO'].map(size => (
+                                            <SizeButton key={size} val={size} current={gridSize} onClick={setGridSize} />
+                                        ))}
+                                    </div>
+                                    <div className="space-y-3 pt-3 border-t border-zinc-100">
+                                        <ModeSelect label="English Mode" value={enMode} onChange={setEnMode} />
+                                        <ModeSelect label="Spanish Mode" value={esMode} onChange={setEsMode} />
+                                    </div>
+                                </ControlGroup>
+
+                                {/* Actions */}
+                                <div className="grid grid-cols-2 gap-3">
+                                    <button 
+                                        onClick={handleCopyList}
+                                        className="py-3 bg-white border border-zinc-300 hover:bg-zinc-50 text-zinc-700 font-bold rounded shadow-sm transition-all flex justify-center items-center gap-2 active:scale-95"
+                                    >
+                                        {copyFeedback ? <span className="text-green-600">Copied!</span> : <><Copy size={16} /> Copy List</>}
+                                    </button>
+                                    <button 
+                                        onClick={handleExportPPT}
+                                        className="py-3 bg-zinc-900 hover:bg-zinc-800 text-white font-bold rounded shadow-sm hover:shadow-md transition-all flex justify-center items-center gap-2 active:scale-95"
+                                    >
+                                        <Download size={16} /> Export PPT
+                                    </button>
+                                </div>
+
+                                {/* Warnings */}
+                                {gridSize === 'AUTO' && validItemCount > 40 && (
+                                    <div className="bg-amber-50 border-l-4 border-amber-500 p-3 rounded-r text-xs text-amber-800 flex gap-2 items-start">
+                                        <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+                                        <div>
+                                            <strong>Limit Reached:</strong> PowerPoint export is limited to 40 items per slide. Excess items will be truncated.
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* RIGHT COLUMN: Preview */}
+                            <div className="lg:col-span-8 flex flex-col h-full min-h-[500px]">
+                                <div className="bg-white rounded-lg shadow-sm border border-zinc-200 overflow-hidden flex flex-col h-full">
+                                    
+                                    {/* Preview Header */}
+                                    <div className="bg-zinc-100 px-5 py-3 border-b border-zinc-200 flex justify-between items-center shrink-0">
+                                        <div className="flex items-center gap-2">
+                                            <h2 className="font-bold text-zinc-700 text-sm uppercase tracking-wide">Preview</h2>
+                                            {gridSize === 'AUTO' && validItemCount > 12 && (
+                                                <span className="text-[10px] bg-zinc-800 text-zinc-100 px-2 py-0.5 rounded font-medium">Double Density Layout</span>
+                                            )}
+                                        </div>
+                                        
+                                        {/* View Toggle */}
+                                        <div className="flex bg-white rounded border border-zinc-300 overflow-hidden p-0.5">
+                                            <button 
+                                                onClick={() => setViewMode('GRID')}
+                                                className={`p-1.5 rounded ${viewMode === 'GRID' ? 'bg-zinc-200 text-zinc-900' : 'text-zinc-400 hover:text-zinc-600'}`}
+                                                title="Grid View"
+                                            >
+                                                <GridIcon size={16} />
+                                            </button>
+                                            <button 
+                                                onClick={() => setViewMode('LIST')}
+                                                className={`p-1.5 rounded ${viewMode === 'LIST' ? 'bg-zinc-200 text-zinc-900' : 'text-zinc-400 hover:text-zinc-600'}`}
+                                                title="List View"
+                                            >
+                                                <ListIcon size={16} />
+                                            </button>
+                                        </div>
+                                    </div>
+                                    
+                                    {/* Content Area */}
+                                    <div className="flex-grow bg-zinc-50 p-6 overflow-y-auto max-h-[calc(100vh-200px)]">
+                                        
+                                        {viewMode === 'GRID' ? (
+                                            /* GRID VIEW */
+                                            <div className="w-full bg-white shadow-sm ring-1 ring-zinc-200 rounded-sm overflow-hidden">
+                                                <table className="w-full border-collapse">
+                                                    <thead>
+                                                        <tr>
+                                                            <th className="w-10 p-3 bg-zinc-800 text-zinc-100 font-semibold text-center border-r border-zinc-700 text-sm">#</th>
+                                                            <th className="w-1/2 p-3 bg-zinc-800 text-zinc-100 font-semibold text-left border-r border-zinc-700 text-sm">
+                                                                English
+                                                                <span className="ml-2 opacity-50 text-[10px] font-normal uppercase">{enMode}</span>
+                                                            </th>
+                                                            <th className="w-1/2 p-3 bg-zinc-800 text-zinc-100 font-semibold text-left text-sm">
+                                                                Spanish
+                                                                <span className="ml-2 opacity-50 text-[10px] font-normal uppercase">{esMode}</span>
+                                                            </th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        {displayRows.map((row, idx) => (
+                                                            <tr key={idx} className={idx % 2 === 0 ? 'bg-zinc-50' : 'bg-white'}>
+                                                                <td className="p-3 border-r border-zinc-200 text-zinc-400 text-xs font-mono text-center h-12">
+                                                                    {row.id}
+                                                                </td>
+                                                                <td className="p-3 border-r border-zinc-200 text-zinc-800 text-sm h-12">
+                                                                    {transformText(row.rawEn, enMode)}
+                                                                </td>
+                                                                <td className="p-3 text-zinc-800 text-sm h-12">
+                                                                    {transformText(row.rawEs, esMode)}
+                                                                </td>
+                                                            </tr>
+                                                        ))}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        ) : (
+                                            /* LIST VIEW */
+                                            <div className="space-y-2 max-w-2xl mx-auto">
+                                                {displayRows.filter(r => r.rawEn || r.rawEs).map((row, idx) => (
+                                                    <div key={idx} className="bg-white p-3 rounded border border-zinc-200 shadow-sm flex items-center group hover:border-zinc-400 transition-colors">
+                                                        <div className="w-8 text-zinc-300 text-xs font-mono select-none text-center">{row.id}.</div>
+                                                        <div className="flex-1 grid grid-cols-2 gap-4">
+                                                            <div className="text-zinc-800 font-medium text-sm border-r border-zinc-100 pr-4">
+                                                                {transformText(row.rawEn, enMode)}
+                                                            </div>
+                                                            <div className="text-zinc-600 text-sm pl-2">
+                                                                {transformText(row.rawEs, esMode)}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+
+                                    </div>
+                                </div>
+                            </div>
+
+                        </div>
+                    </main>
+
+                    {/* Footer */}
+                    <footer className="bg-white border-t border-zinc-200 py-6 text-center">
+                        <p className="text-zinc-400 text-xs">
+                            Vocabulator • Francisco Recalde • 2026
+                        </p>
+                    </footer>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
